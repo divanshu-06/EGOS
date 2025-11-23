@@ -68,15 +68,18 @@ static void excp_entry(uint id) {
     FATAL("excp_entry: kernel got exception %d", id);
 }
 
-static void intr_entry(uint id) {
+static void intr_entry(uint id){
     if (id != INTR_ID_TIMER) FATAL("excp_entry: kernel got interrupt %d", id);
     /* Student's code goes here (Preemptive Scheduler). */
 
     /* Update the process lifecycle statistics. */
+    
+    // Increment interrupt count for current process if it's running
+    if (curr_status==PROC_RUNNING){
+        proc_set[curr_proc_idx].interrupt_count++;}
 
     /* Student's code ends here. */
-    proc_yield();
-}
+    proc_yield();}
 
 static void proc_yield() {
     if (curr_status == PROC_RUNNING) proc_set_runnable(curr_pid);
@@ -89,14 +92,35 @@ static void proc_yield() {
      * [System Call & Protection]
      * Do not schedule a process that should still be sleeping at this time. */
 
+    ulonglong current_time=mtime_get();
+    
+    // Calculate runtime of current process (if it was running)
+    if (curr_status==PROC_RUNNING || curr_status==PROC_RUNNABLE){
+        if (proc_set[curr_proc_idx].last_schedule_time>0){
+            ulonglong runtime=current_time-proc_set[curr_proc_idx].last_schedule_time;
+            proc_set[curr_proc_idx].total_cpu_time+=runtime;
+            
+            // Update MLFQ level based on runtime
+            mlfq_update_level(&proc_set[curr_proc_idx],runtime);}
+    }
+    
+    // Call MLFQ reset to handle periodic priority boost and shell boost
+    mlfq_reset_level();
+
+    // Find next process to schedule using MLFQ priority
     int next_idx = MAX_NPROCESS;
+    int best_level=MLFQ_NLEVELS;//Start with lowest priority + 1
+    
     for (uint i = 1; i <= MAX_NPROCESS; i++) {
         struct process* p = &proc_set[(curr_proc_idx + i) % MAX_NPROCESS];
         if (p->status == PROC_PENDING_SYSCALL) proc_try_syscall(p);
 
         if (p->status == PROC_READY || p->status == PROC_RUNNABLE) {
-            next_idx = (curr_proc_idx + i) % MAX_NPROCESS;
-            break;
+            // Select process with highest priority (lowest level number)
+            if (p->mlfq_level<best_level) {
+                best_level=p->mlfq_level;
+                next_idx = (curr_proc_idx + i) % MAX_NPROCESS;
+            }
         }
     }
 
@@ -105,6 +129,17 @@ static void proc_yield() {
          * Measure and record lifecycle statistics for the *next* process.
          * [System Call & Protection | Multicore & Locks]
          * Modify mstatus.MPP to enter machine or user mode after mret. */
+        
+        ulonglong schedule_time=mtime_get();
+        
+        // Record first schedule time if this is the first time scheduling
+        if (!proc_set[next_idx].has_been_scheduled){
+            proc_set[next_idx].first_schedule_time=schedule_time;
+            proc_set[next_idx].has_been_scheduled=1;
+        }
+        
+        // Update last schedule time for the next process
+        proc_set[next_idx].last_schedule_time=schedule_time;
 
     } else {
         /* [Multicore & Locks]

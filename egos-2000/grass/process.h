@@ -16,16 +16,30 @@ enum proc_status {
 #define SAVED_REGISTER_NUM  32
 #define SAVED_REGISTER_SIZE SAVED_REGISTER_NUM * 4
 #define SAVED_REGISTER_ADDR (void*)(EGOS_STACK_TOP - SAVED_REGISTER_SIZE)
+#define MLFQ_NLEVELS        5
 
 struct process {
     int pid;
     struct syscall syscall;
     enum proc_status status;
     uint mepc, saved_registers[SAVED_REGISTER_NUM];
+    
     /* Student's code goes here (Preemptive Scheduler | System Call). */
-
+    
     /* Add new fields for lifecycle statistics, MLFQ or process sleep. */
+    
+  
+    ulonglong creation_time;      
+    ulonglong last_schedule_time;
+    ulonglong total_cpu_time;
+    uint interrupt_count;         
+    int has_been_scheduled;       //Flag to check if scheduled at least once
+    ulonglong first_schedule_time; //Time when first scheduled(for response time)
 
+    // MLFQ fields 
+    int mlfq_level;              
+    ulonglong level_runtime;      //Time spent at current level
+    
     /* Student's code ends here. */
 };
 
