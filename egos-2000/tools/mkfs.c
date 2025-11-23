@@ -97,9 +97,17 @@ int main() {
 
     /* Write to inode 0..BIN_DIR_INODE-1 in the file system. */
     for (uint ino = 0; ino < BIN_DIR_INODE; ino++) {
-        printf("[INFO] Load ino=%d, %ld bytes\n", ino, strlen(contents[ino]));
-        strncpy(inode, contents[ino], BLOCK_SIZE);
-        filesys->write(filesys, ino, 0, (void*)inode);
+        int len = strlen(contents[ino]);
+        printf("[INFO] Load ino=%d, %d bytes\n", ino, len);
+
+        // Clearing the idone buffer it first. 
+        memset(inode, 0, len + BLOCK_SIZE);
+        strcpy(inode, contents[ino]);
+
+        // we are writing the whole thing from the  content array into README
+        for (uint b = 0; b * BLOCK_SIZE < len; b++) {
+            filesys->write(filesys, ino, b, (void*)(inode + b * BLOCK_SIZE));
+        }
     }
 
     /* Write to one inode for each user application. */
